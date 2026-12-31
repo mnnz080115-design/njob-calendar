@@ -184,10 +184,11 @@ function jobCalc(j,extra,R,base=sal(j)){const gross=base+extra,free=Math.min(j.f
 const fl=n=>Math.floor(n/10+1e-9)*10;
 
 const pk=e=>e.kind==='g'?'g|'+e.site:e.kind==='e'?'e|'+(e.title||''):e.kind==='u'||e.kind==='j'?e.kind+'|'+e.place:e.kind,md=e=>e.kind==='e'&&e.tax?e.tax:C.mode[e.kind],CAP6=60000;
-// 주휴: 일~토 5일 이상. 센터는 5일째 일급과 함께, 캠프는 그 주 토요일 기준으로 반영
-function weekly(list,kind){if(!C.wk||!flat(kind))return[];const w={};
+// 주휴: 일~토 5일 이상. 센터는 5일째 일급과 함께, 캠프는 그 주 토요일 기준으로 반영.
+// 시급 알바는 주 5일이면서 15시간 이상일 때, 그 주 마지막 근무일에 합산 (40시간까지 비례)
+function weekly(list,kind){if(!C.wk||!flat(kind)&&kind!=='e')return[];const w={};
  for(const e of list){const d=dt(e.date);d.setDate(d.getDate()+6-d.getDay());(w[iso(d)]??=[]).push(e)}
- return Object.entries(w).flatMap(([sat,a])=>{const ds=[...new Set(a.map(e=>e.date))].sort();if(ds.length<5)return[];const n=a.length,h=a.reduce((s,e)=>s+(kind==='c'?SH[e.shift].h:e.h||0),0)/n,r=a.reduce((s,e)=>s+(e.hr||(kind==='c'?C.hr[e.ctr][e.shift]:yr(e.date).ehr)),0)/n,amt=Math.round(h*r);return amt?[{sat,date:kind==='c'?ds[4]:sat,amt}]:[]})}
+ return Object.entries(w).flatMap(([sat,a])=>{const ds=[...new Set(a.map(e=>e.date))].sort();if(ds.length<5)return[];if(kind==='e'){const h=a.reduce((s,e)=>s+e.hours,0),m=a.reduce((s,e)=>s+e.rate*e.hours,0);return h>=15&&m?[{sat,date:ds.at(-1),amt:Math.round(Math.min(h,40)/5*m/h),open:a.some(e=>!e.paid)}]:[]}const n=a.length,h=a.reduce((s,e)=>s+(kind==='c'?SH[e.shift].h:e.h||0),0)/n,r=a.reduce((s,e)=>s+(e.hr||(kind==='c'?C.hr[e.ctr][e.shift]:yr(e.date).ehr)),0)/n,amt=Math.round(h*r);return amt?[{sat,date:kind==='c'?ds[4]:sat,amt}]:[]})}
 /* 사업장 한 곳의 공제 장부. 날짜 순서로 하루씩 계산한다.
    - 고용보험·일용 소득세: 첫날부터
    - 국민연금·건강보험: 같은 달 8일째 되는 날, 그 달 1일차 급여까지 소급
@@ -213,6 +214,7 @@ function book(list,kind,t,key){const D={},wk=weekly(list,kind),mk=d=>D[d]??={g:0
   b.gross=cum;b.cout=Math.max(0,b.cin+b.P+b.H+b.L-took);carry=b.cout;b.took=took}
  return B}
 const BK=new Map();
+const wkE=d=>[...places().values()].filter(x=>x.kind==='e').reduce((a,x)=>a+(x.B[d.slice(0,7)]?.wk||[]).reduce((s,w)=>s+(w.date===d?w.amt:0),0),0);
 function places(){if(BK.size)return BK;const m={};for(const e of E)if(!rest(e)&&e.kind!=='m'){const t=md(e),k=pk(e)+'|'+t;(m[k]??={key:pk(e),kind:e.kind,t,list:[],name:e.kind==='g'?e.site:e.kind==='e'?e.title||KN.e:e.kind==='u'?'컬리 '+e.place:e.kind==='j'?'CJ '+e.place:KN[e.kind]}).list.push(e)}
  for(const k in m){m[k].B=book(m[k].list,m[k].kind,m[k].t,m[k].key);BK.set(k,m[k])}return BK}
 function groups(ym){return[...places().values()].filter(x=>x.B[ym]).sort((a,b)=>'gckuje'.indexOf(a.kind)-'gckuje'.indexOf(b.kind)).map(x=>{const b=x.B[ym],R=yr(ym+'-15'),es=x.list.filter(e=>e.date.startsWith(ym)),g={kind:x.kind,name:x.name,key:x.key,t:x.t,b,es,wk:b.wk,days:b.days,units:es.reduce((a,e)=>a+(e.units||0),0),work:es.reduce((a,e)=>a+pay(e),0),gross:b.gross,mode:x.t,ded:[]};
@@ -236,7 +238,7 @@ function jobs(ym){const L=act(ym).map(j=>({j,base:sal(j),es:[]}));
 const cnt=g=>g.kind==='m'?'월급날 '+ +g.pd.slice(5,7)+'/'+ +g.pd.slice(8):g.kind==='g'?g.units+'공수 · '+g.days+'일':g.days+'일';
 
 function render(){if(dg||sw?.on){late=true;return}BK.clear();if(V!=='cal'&&MS)endMS();
- const ym=Y+'-'+p2(M+1),G=groups(ym),gr=G.reduce((a,g)=>a+g.gross,0),net=G.reduce((a,g)=>a+g.net,0),t=today(),sofar=E.filter(e=>e.date.startsWith(ym)&&e.date<=t&&e.kind!=='m').reduce((a,e)=>a+pay(e),0)+G.reduce((a,g)=>a+(g.kind==='m'&&g.pd<=t?g.gross:0),0);
+ const ym=Y+'-'+p2(M+1),G=groups(ym),gr=G.reduce((a,g)=>a+g.gross,0),net=G.reduce((a,g)=>a+g.net,0),t=today(),sofar=E.filter(e=>e.date.startsWith(ym)&&e.date<=t&&e.kind!=='m').reduce((a,e)=>a+pay(e),0)+G.reduce((a,g)=>a+(g.kind==='m'?g.pd<=t?g.gross:0:g.kind==='e'?g.wk.reduce((x,w)=>x+(w.date<=t?w.amt:0),0):0),0);
  $('ttl').textContent=Y+'년 '+(M+1)+'월';if(live)count(gr);else $('gross').textContent='불러오는 중';
  $('netbox').innerHTML=live?'세후 예상 '+won(net)+'원'+(t.startsWith(ym)?'<br>오늘까지 '+won(sofar)+'원':''):'';
  document.body.dataset.v=V;$('hd').hidden=V==='set';const ob=cfgOk&&(GEN?C.onb!==true:!C.onb&&!C.jobs.length);if(ob&&C.onb)steps();{const o=$('onb');if(ob)o.hidden=false;else if(!o.hidden&&!o.dataset.x){o.dataset.x=1;const a=an(o,[{transform:'none',opacity:1},{transform:'translateX(-40%)',opacity:0}],{duration:320,fill:'forwards'}),e=()=>{o.hidden=true;delete o.dataset.x;a?.cancel()};a?setTimeout(e,320):e()}}for(const x of ['hd','main','tabs'])$(x).inert=ob;
@@ -244,11 +246,11 @@ function render(){if(dg||sw?.on){late=true;return}BK.clear();if(V!=='cal'&&MS)en
  if(V==='cal'){$('main').innerHTML=calendar(G);if(MS)paint()}else if(V==='rep')$('main').innerHTML=report(G,gr,net);else if(!$('main').contains(document.activeElement)||!$('main').querySelector('.st'))$('main').innerHTML=settings()}
 function calendar(G){
  const s=new Date(Y,M,1);s.setDate(1-s.getDay());const n=Math.ceil((new Date(Y,M,1).getDay()+new Date(Y,M+1,0).getDate())/7)*7;let h='';
- for(let i=0;i<n;i++){const d=new Date(s);d.setDate(s.getDate()+i);const k=iso(d),a=all(k),w=d.getDay(),sum=a.reduce((x,e)=>x+pay(e),0);
+ for(let i=0;i<n;i++){const d=new Date(s);d.setDate(s.getDate()+i);const k=iso(d),a=all(k),w=d.getDay(),sum=a.reduce((x,e)=>x+pay(e),0)+wkE(k);
   h+=`<button class="d${d.getMonth()!==M?' o':''}${k===today()?' t':''}${w===0||HOL.has(k)?' su':w===6?' sa':''}" data-a="day" data-v="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 ${a.map(e=>esc(name(e))).join(', ')||'기록 없음'}${sum?' '+won(sum)+'원':''}"><i>${d.getDate()}</i>${a.slice(0,a.length>3?2:3).map(e=>`<span class="${cls(e)}${e.paid?' p':''}">${esc(chip(e))}</span>`).join('')}${a.length>3?`<span class="off">+${a.length-2}</span>`:''}${sum?`<small>${sum>=1e6?(Math.floor(sum/1000)/10).toLocaleString('ko-KR')+'만':won(sum)}</small>`:''}</button>`}
  return `<div class="cal">${[...WD].map((x,i)=>`<div class="wd${i===0?' su':i===6?' sa':''}">${x}</div>`).join('')}${h}</div><div class="pad swp">${G.length?G.map(g=>`<button class="row ${g.kind}" data-a="tab" data-v="rep"><span class="dot"></span><span><b>${esc(g.name)}</b> <span class="sub">${cnt(g)}${g.wk.length?' · 주휴 '+g.wk.length+'회':''}</span></span><b>${won(g.gross)}</b></button>`).join(''):live?'<p class="sub" style="padding-block:16px">날짜를 누르면 근무를 적을 수 있어요.</p>':''}${live&&!C.msd?'<p class="sub" style="padding-block:14px">날짜를 꾹 누르면 여러 날을 한 번에 고를 수 있어요.</p>':''}</div>`}
 function report(G,gr,net){
- const un=G.reduce((a,g)=>a+(g.kind==='m'?(g.pd>today()?g.gross:0):g.es.filter(e=>!e.paid).reduce((x,e)=>x+pay(e),0)),0);
+ const un=G.reduce((a,g)=>a+(g.kind==='m'?(g.pd>today()?g.gross:0):g.es.filter(e=>!e.paid).reduce((x,e)=>x+pay(e),0)+(g.kind==='e'?g.wk.reduce((x,w)=>x+(w.open?w.amt:0),0):0)),0);
  return `<div class="pad swp"><div class="big"><div>세후 예상<b>${won(net)}</b></div><div>아직 못 받은 돈 (세전)<b>${won(un)}</b></div></div>
  ${G.map((g,i)=>{const all=g.es.length&&g.es.every(e=>e.paid);return `<section class="card ${g.kind}"><div class="row"><span class="dot"></span><h2>${esc(g.name)}</h2><span class="sub">${cnt(g)}</span></div>
  ${g.kind==='m'?`<div class="ln"><span>월급 (세전)</span><span>${won(g.sal)}</span></div>${g.es.map(e=>`<div class="ln"><span>${esc(e.title||'수당')}</span><span>${won(e.amt)}</span></div>`).join('')}`:`<div class="ln"><span>근무 급여</span><span>${won(g.work)}</span></div>`}${g.wk.map(x=>`<div class="ln"><span>주휴수당 (${md2(x.date)})</span><span>${won(x.amt)}</span></div>`).join('')}
@@ -339,8 +341,8 @@ function push(back,draw){const m=$('main');if(calm.matches){draw();return}
  const a=an(gi,[no,back?off:side],o);an(m,[back?side:off,no],{duration:340});const end=()=>{g.remove();if(!$('ghost')){m.classList.remove('mvg');m.style.zIndex=''}};a.onfinish=end;setTimeout(end,450);
  if(!back)rise(m.querySelectorAll('.set>*'),120)}
 const kinds=()=>`<div class="add" style="grid-template-columns:repeat(${C.use.length>3?C.use.length===4?2:3:Math.max(1,C.use.length)},1fr)">${C.use.length?'':`<button class="neu" data-a="towork">하는 일 고르기</button>`}${C.use.map(k=>k==='c'?'cp':k).map(k=>`<button class="${k}" data-a="new" data-v="${k}">${KN[k]}</button>`).join('')}</div>`;
-function day(){const a=all(sel),s=a.reduce((x,e)=>x+pay(e),0);
- return `<div class="hd"><h2>${dl(sel)}</h2><button data-a="close" class="btn">닫기</button></div><div class="bd">${a.map(e=>`<button class="row ${cls(e)}" data-a="${e.v?'job':'edit'}" data-v="${esc(e.v?e.job:e.id)}"><span class="dot"></span><span><b>${esc(name(e))}</b><br><span class="sub">${what(e)}${e.paid?' · 정산됨':''}${e.memo?'<br>'+esc(e.memo):''}</span></span><b>${rest(e)?'':won(pay(e))}</b></button>`).join('')||'<p class="sub">아직 기록이 없어요. 아래에서 골라 추가하세요.</p>'}${dayNote(sel)}${a.length>1?`<div class="ln tot"><span>하루 합계</span><span>${won(s)}</span></div>`:''}
+function day(){const a=all(sel),wk=wkE(sel),s=a.reduce((x,e)=>x+pay(e),0)+wk;
+ return `<div class="hd"><h2>${dl(sel)}</h2><button data-a="close" class="btn">닫기</button></div><div class="bd">${a.map(e=>`<button class="row ${cls(e)}" data-a="${e.v?'job':'edit'}" data-v="${esc(e.v?e.job:e.id)}"><span class="dot"></span><span><b>${esc(name(e))}</b><br><span class="sub">${what(e)}${e.paid?' · 정산됨':''}${e.memo?'<br>'+esc(e.memo):''}</span></span><b>${rest(e)?'':won(pay(e))}</b></button>`).join('')||'<p class="sub">아직 기록이 없어요. 아래에서 골라 추가하세요.</p>'}${wk?`<div class="ln"><span>주휴수당 (주 5일)</span><span>${won(wk)}</span></div>`:''}${dayNote(sel)}${a.length>1||wk?`<div class="ln tot"><span>하루 합계</span><span>${won(s)}</span></div>`:''}
  ${kinds()}${C.jobs.length?`<button class="btn" style="width:100%;margin-top:8px" data-a="new" data-v="m">회사 수당 · 상여 추가</button>`:''}${a.length?'':`<button class="btn" style="width:100%;margin-top:8px" data-a="off">휴무로 표시</button>`}</div>`}
 const chs=(cls,key,o)=>`<div class="ch ${cls}">${o.map(([v,n])=>`<button data-a="pick" data-k="${key}" data-v="${esc(v)}" aria-pressed="${String(F[key])===String(v)}">${n}</button>`).join('')}</div>`;
 const stp=(id,v,st)=>`<div class="step"><button data-a="step" data-k="${id}" data-v="${-st}" aria-label="줄이기">−</button><input class="in" id="f-${id}" inputmode="decimal" value="${v}"><button data-a="step" data-k="${id}" data-v="${st}" aria-label="늘리기">+</button></div>`;
