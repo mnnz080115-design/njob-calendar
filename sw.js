@@ -1,5 +1,5 @@
 // 인터넷이 되면 새 버전을 받고, 안 되면 저장해 둔 파일로 연다. 파일을 바꾸면 V를 올릴 것.
-const V = 'njob-13';
+const V = 'njob-14';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', ...['Regular', 'SemiBold', 'Bold', 'ExtraBold'].map(n => `fonts/Pretendard-${n}.subset.woff2`)];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); });
 // 같은 주소를 쓰는 다른 프로젝트의 캐시는 건드리지 않음
